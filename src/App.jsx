@@ -938,7 +938,7 @@ function SettingsTab({ catalog, ov, services, act, busy, toast, refresh, update,
         <div className="sh"><h2>Developer tools</h2><span>Available in every Terminal you open from JOJO Server</span></div>
         <div className="extgrid">
           <div className="extcard">
-            <div><b>Composer</b><small>PHP package manager. Runs on the PHP version of the project you opened the terminal for.</small></div>
+            <div><b>Composer{ov?.composer_version ? ` ${ov.composer_version}` : ""}</b><small>PHP package manager. Runs on the PHP version of the project you opened the terminal for.</small></div>
             {ov?.composer
               ? <button className="btn small" disabled={busy.composer} onClick={() => act("composer", "install_composer", {}, "Composer updated")}>{busy.composer ? "Updating…" : "Update"}</button>
               : <button className="btn small primary" disabled={busy.composer} onClick={() => act("composer", "install_composer", {}, "Composer installed. Open a new Terminal and type: composer --version")}>{busy.composer ? "Installing…" : "Install"}</button>}

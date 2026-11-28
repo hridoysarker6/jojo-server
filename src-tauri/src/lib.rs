@@ -151,7 +151,7 @@ async fn install_recommended(core: State<'_, Core>) -> Result<(), String> {
 }
 
 #[tauri::command]
-async fn install_composer(core: State<'_, Core>) -> Result<(), String> {
+async fn install_composer(core: State<'_, Core>) -> Result<String, String> {
     let core = core.inner().clone();
     blocking(move || core.install_composer()).await
 }

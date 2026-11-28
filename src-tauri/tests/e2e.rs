@@ -639,7 +639,7 @@ fn composer_is_added_automatically_and_works_in_a_terminal() {
     m::create_site("proj").unwrap();
     let (path, _t, cwd, phprc) = m::terminal_env(Some("proj")).unwrap();
     let mut c = Command::new("cmd");
-    c.args(["/c", "composer", "--version"]).current_dir(&cwd).env("PATH", path);
+    c.args(["/c", "composer", "--version", "--no-ansi"]).current_dir(&cwd).env("PATH", path);
     if let Some(p) = phprc {
         c.env("PHPRC", p);
     }
@@ -651,6 +651,13 @@ fn composer_is_added_automatically_and_works_in_a_terminal() {
     // A second call changes nothing (no re-download).
     let before = std::fs::metadata(dir.join("composer.phar")).unwrap().modified().unwrap();
     g.0.ensure_composer();
+    assert_eq!(before, std::fs::metadata(dir.join("composer.phar")).unwrap().modified().unwrap());
+
+    // The Update button reports the version and skips the download when already current.
+    let v = m::composer_version().expect("composer version");
+    assert!(v.starts_with('2'), "version: {v}");
+    let msg = g.0.install_composer().expect("update composer");
+    assert!(msg.contains("already the latest") && msg.contains(&v), "{msg}");
     assert_eq!(before, std::fs::metadata(dir.join("composer.phar")).unwrap().modified().unwrap());
 }
 

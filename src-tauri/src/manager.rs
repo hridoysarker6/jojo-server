@@ -955,6 +955,30 @@ fn composer_dir() -> PathBuf {
     root().join("bin").join("tools").join("composer")
 }
 
+/// The installed Composer version ("2.11.3"), cached in version.txt next to composer.phar.
+pub fn composer_version() -> Option<String> {
+    if !composer_installed() {
+        return None;
+    }
+    let cache = composer_dir().join("version.txt");
+    if let Ok(v) = fs::read_to_string(&cache) {
+        if !v.trim().is_empty() {
+            return Some(v.trim().to_string());
+        }
+    }
+    let d = def("php")?;
+    let ver = versions("php").into_iter().next()?;
+    let base = base_dir(&root().join("bin").join("php").join(&ver), d)?;
+    let out = hide(Command::new(base.join("php.exe")).arg(composer_dir().join("composer.phar")).args(["--version", "--no-ansi"]))
+        .env("COMPOSER_NO_INTERACTION", "1")
+        .output()
+        .ok()?;
+    let text = String::from_utf8_lossy(&out.stdout).to_string();
+    let v = text.split_whitespace().skip_while(|w| *w != "version").nth(1)?.to_string();
+    let _ = fs::write(&cache, &v);
+    Some(v)
+}
+
 pub fn composer_installed() -> bool {
     composer_dir().join("composer.phar").is_file() && composer_dir().join("composer.bat").is_file()
 }
@@ -1628,6 +1652,7 @@ pub struct Overview {
     pub web_server: String,
     pub web_timeout: u32,
     pub composer: bool,
+    pub composer_version: Option<String>,
     pub dbgate: bool,
     pub www_dir: String,
     pub general: General,
@@ -1746,6 +1771,7 @@ impl Core {
             adminer: www_dir().join("adminer").join("adminer.php").is_file(),
             www_dir: www_dir().to_string_lossy().to_string(),
             composer: composer_installed(),
+            composer_version: composer_version(),
             dbgate: crate::tools::dbgate_exe().is_some(),
             smtp_port: smtp_port_of(&s),
             web_server: active_web(&s),
@@ -2245,7 +2271,7 @@ impl Core {
 
     /// Composer (PHP package manager): downloads composer.phar, checks its SHA-256 and adds a
     /// `composer` command that runs on whichever PHP the terminal is using.
-    pub fn install_composer(&self) -> Result<(), String> {
+    pub fn install_composer(&self) -> Result<String, String> {
         let emit = &self.emit;
         let dir = composer_dir();
         fs::create_dir_all(&dir).map_err(e2s)?;
@@ -2255,6 +2281,15 @@ impl Core {
             .next()
             .unwrap_or("")
             .to_lowercase();
+        let phar = dir.join("composer.phar");
+        if want.len() == 64 && composer_installed() && sha256_file(&phar).ok().as_deref() == Some(want.as_str()) {
+            let msg = match composer_version() {
+                Some(v) => format!("Composer {v} is already the latest version"),
+                None => "Composer is already the latest version".to_string(),
+            };
+            log(emit, "composer", "ok", msg.clone());
+            return Ok(msg);
+        }
         let part = dir.join("composer.phar.part");
         download_file(emit, "composer", "latest", "https://getcomposer.org/download/latest-stable/composer.phar", &part)?;
         let got = sha256_file(&part)?;
@@ -2262,12 +2297,16 @@ impl Core {
             let _ = fs::remove_file(&part);
             return Err("The downloaded Composer file failed its checksum check, so it was discarded. Try again.".into());
         }
-        let phar = dir.join("composer.phar");
         let _ = fs::remove_file(&phar);
         fs::rename(&part, &phar).map_err(e2s)?;
+        let _ = fs::remove_file(dir.join("version.txt"));
         fs::write(dir.join("composer.bat"), "@echo off\r\nphp \"%~dp0composer.phar\" %*\r\n").map_err(e2s)?;
-        log(emit, "composer", "ok", "Composer installed. Open a Terminal and type: composer --version");
-        Ok(())
+        let msg = match composer_version() {
+            Some(v) => format!("Composer {v} installed. Open a new Terminal to use it."),
+            None => "Composer installed. Open a new Terminal and type: composer --version".to_string(),
+        };
+        log(emit, "composer", "ok", msg.clone());
+        Ok(msg)
     }
 
     /// Adminer: one-file database manager (MySQL, PostgreSQL, SQLite), served at adminer.test.
