@@ -1091,3 +1091,82 @@ fn nginx_php_mysql_https_and_per_site_php() {
         assert!(!port_open(p), "port {p} still open after stop_all");
     }
 }
+
+#[test]
+fn sms_catcher_keeps_messages_from_any_gateway_style() {
+    use jojo_server_lib::sms;
+    let g = setup();
+    let _ = sms::clear();
+    g.0.set_sms_port(18026).expect("start the SMS catcher");
+    assert!(m::load_settings().sms_port == Some(18026));
+    let base = "http://127.0.0.1:18026";
+
+    // 1. A plain form POST, the way most local gateways are called (Bangla text must survive).
+    let r = ureq::post(&format!("{base}/send"))
+        .send_form(&[("api_key", "x"), ("number", "01711111111"), ("message", "আপনার কোড 4821"), ("senderid", "SHOP")])
+        .expect("form post");
+    let j: serde_json::Value = serde_json::from_str(&r.into_string().unwrap()).unwrap();
+    assert_eq!(j["success"], true);
+
+    // 2. A GET with a query string.
+    ureq::get(&format!("{base}/api/smsapi?msisdn=01822222222&sms=Hello%20GET")).call().expect("get");
+
+    // 3. Nested JSON (Infobip style).
+    ureq::post(&format!("{base}/sms/2/text/advanced"))
+        .set("Content-Type", "application/json")
+        .send_string(&serde_json::json!({"messages":[{"from":"InfoSMS","destinations":[{"to":"8801933333333"}],"text":"Nested JSON"}]}).to_string())
+        .expect("json");
+
+    // 4. Twilio-compatible endpoint.
+    let r = ureq::post(&format!("{base}/2010-04-01/Accounts/AC123/Messages.json"))
+        .send_form(&[("To", "+15550001"), ("From", "+15550002"), ("Body", "Twilio body")])
+        .expect("twilio");
+    assert_eq!(r.status(), 201);
+    let j: serde_json::Value = serde_json::from_str(&r.into_string().unwrap()).unwrap();
+    assert!(j["sid"].as_str().unwrap().starts_with("SM"));
+    assert_eq!(j["status"], "queued");
+
+    // 5. Vonage-compatible endpoint.
+    let j: serde_json::Value = ureq::post(&format!("{base}/sms/json"))
+        .send_form(&[("to", "447700900000"), ("from", "Acme"), ("text", "Vonage body")])
+        .expect("vonage")
+        .into_string()
+        .map(|s| serde_json::from_str(&s).unwrap())
+        .unwrap();
+    assert_eq!(j["messages"][0]["status"], "0");
+
+    // 6. A browser visit shows the info page and stores nothing; a POST with nothing useful is refused.
+    let page = ureq::get(&format!("{base}/")).call().unwrap().into_string().unwrap();
+    assert!(page.contains("SMS catcher"));
+    assert!(ureq::post(&format!("{base}/send")).send_form(&[("foo", "bar")]).is_err());
+
+    // 7. The test button.
+    g.0.sms_test().expect("test sms");
+
+    let list = sms::list();
+    assert_eq!(list.len(), 6, "{list:?}");
+    let find = |body: &str| list.iter().find(|x| x.body == body).unwrap_or_else(|| panic!("missing {body}: {list:?}"));
+    let a = find("আপনার কোড 4821");
+    assert_eq!((a.to.as_str(), a.from.as_str(), a.api.as_str()), ("01711111111", "SHOP", "http"));
+    assert_eq!(find("Hello GET").to, "01822222222");
+    let n = find("Nested JSON");
+    assert_eq!((n.to.as_str(), n.from.as_str()), ("8801933333333", "InfoSMS"));
+    let t = find("Twilio body");
+    assert_eq!((t.to.as_str(), t.from.as_str(), t.api.as_str()), ("+15550001", "+15550002", "twilio"));
+    assert_eq!(find("Vonage body").api, "vonage");
+    assert_eq!(list[0].to, "01700000000", "newest first");
+
+    // Delete one, then clear.
+    sms::delete(&t.id).unwrap();
+    assert_eq!(sms::list().len(), 5);
+    sms::clear().unwrap();
+    assert!(sms::list().is_empty());
+
+    // Overview reports it, and a bad port is refused without stopping the catcher.
+    let ov = g.0.overview();
+    assert!(ov.sms_running && ov.sms_port == 18026);
+    assert!(g.0.set_sms_port(80).is_err());
+    assert!(ureq::get(&format!("{base}/")).call().is_ok());
+    g.0.sms_stop();
+    assert!(ureq::get(&format!("{base}/")).timeout(Duration::from_secs(2)).call().is_err());
+}

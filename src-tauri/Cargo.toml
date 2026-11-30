@@ -1,6 +1,6 @@
 [package]
 name = "jojo-server"
-version = "1.2.1"
+version = "1.3.0"
 description = "Free, open-source local web server for Windows: Nginx or Apache, PHP, MySQL, PostgreSQL, Redis (a Laragon and XAMPP alternative)"
 edition = "2021"
 license = "MIT"

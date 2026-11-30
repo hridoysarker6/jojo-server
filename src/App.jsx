@@ -34,6 +34,7 @@ const ICONS = {
   ver: '<path d="M12 3v12m0 0l-4-4m4 4l4-4M4 20h16"/>',
   redis: '<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>',
   logs: '<path d="M4 5h16M4 10h16M4 15h10M4 20h7"/>',
+  sms: '<rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M9 7h6M9 11h6M9 15h3M11 19h2"/>',
   set: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
 };
 
@@ -133,7 +134,7 @@ export default function App() {
           <div><b>JOJO Server</b><small>{appVersion ? `v${appVersion}` : ""} · local</small></div>
         </div>
         <nav className="nav">
-          {[["dash", "Dashboard"], ["sites", "Sites"], ["redis", "Redis"], ["logs", "Logs"], ["ver", "Versions"], ["set", "Settings"]].map(([k, n]) => (
+          {[["dash", "Dashboard"], ["sites", "Sites"], ["redis", "Redis"], ["sms", "SMS"], ["logs", "Logs"], ["ver", "Versions"], ["set", "Settings"]].map(([k, n]) => (
             <button key={k} aria-current={tab === k ? "page" : undefined} onClick={() => setTab(k)}>
               <Icon d={ICONS[k]} />{n}
             </button>
@@ -158,6 +159,7 @@ export default function App() {
         )}
         {tab === "sites" && <Sites ov={ov} services={services} act={act} busy={busy} siteUrl={siteUrl} logs={logs} toast={toast} />}
         {tab === "logs" && <LogsTab sites={ov?.sites || []} toast={toast} />}
+        {tab === "sms" && <SmsTab ov={ov} toast={toast} refresh={refresh} />}
         {tab === "set" && <SettingsTab catalog={catalog} ov={ov} services={withTools} act={act} busy={busy} toast={toast} refresh={refresh} update={update} setUpdate={setUpdate} updProg={updProg} lastProgress={lastProgress} appVersion={appVersion} />}
         {tab === "redis" && <RedisBrowser service={services.find((s) => s.id === "redis")} act={act} busy={busy} setTab={setTab} toast={toast} />}
         {tab === "ver" && (
@@ -662,6 +664,106 @@ function LogsTab({ sites, toast }) {
           {data && !data.exists && <div className="t">Nothing has been logged here yet.</div>}
           {data?.exists && !lines.length && <div className="t">{q ? "No line matches the filter." : "The log is empty."}</div>}
           {lines.map((l, i) => <div key={i} className={cls(l)}>{l}</div>)}
+        </div>
+      </div>
+    </>
+  );
+}
+
+const smsTime = (ms) => {
+  const d = new Date(ms);
+  const today = new Date().toDateString() === d.toDateString();
+  return today ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : d.toLocaleString();
+};
+
+function SmsTab({ ov, toast, refresh }) {
+  const [list, setList] = useState([]);
+  const [q, setQ] = useState("");
+  const [open, setOpen] = useState(null);
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [port, setPort] = useState("");
+  const [sending, setSending] = useState(false);
+  const p = ov?.sms_port || 8026;
+  useEffect(() => { setPort(String(p)); }, [p]);
+  const load = useCallback(() => invoke("sms_list").then(setList).catch((e) => toast(errText(e))), [toast]);
+  useEffect(() => {
+    load();
+    const un = listen("sms", () => load());
+    return () => { un.then((f) => f()); };
+  }, [load]);
+  const copy = (t) => navigator.clipboard?.writeText(t).then(() => toast("Copied")).catch(() => toast("Select the text and copy it with Ctrl+C"));
+  const base = `http://127.0.0.1:${p}`;
+  const commitPort = async () => {
+    const n = parseInt(port, 10);
+    if (!n || n === p) { setPort(String(p)); return; }
+    try { await invoke("set_sms_port", { port: n }); toast(`SMS catcher moved to port ${n}`); }
+    catch (e) { toast(errText(e)); setPort(String(p)); }
+    refresh();
+  };
+  const test = async () => {
+    setSending(true);
+    try { await invoke("sms_test"); } catch (e) { toast(errText(e)); } finally { setSending(false); refresh(); }
+  };
+  const ql = q.toLowerCase();
+  const shown = list.filter((m) => !q || [m.to, m.from, m.body].some((x) => (x || "").toLowerCase().includes(ql)));
+  const codeOf = (body) => (body.match(/(?<![#\d])\b\d{4,8}\b/) || [])[0];
+  return (
+    <>
+      <header className="top">
+        <div><h1>SMS <span>catcher</span></h1><p>Like Mailpit, but for text messages: your app "sends" SMS here and nothing reaches a real phone.</p></div>
+      </header>
+      <div className="card">
+        <div className="sh"><h2>Send SMS to JOJO Server</h2>
+          <span>{ov?.sms_running ? <span className="badge ok">Listening on port {p}</span> : <span className="badge">Not running</span>}</span>
+        </div>
+        <p className="tip" style={{ marginTop: 0 }}>Put this address where your project expects the SMS gateway URL (for example in <code>.env</code>). Phone number, message and sender are read from the usual field names (<code>to</code>, <code>number</code>, <code>msisdn</code>, <code>message</code>, <code>msg</code>, <code>text</code>, <code>sender_id</code>...), as GET, form or JSON.</p>
+        <pre className="rawval envbox">{`SMS_API_URL=${base}/send`}</pre>
+        <div className="row wrap">
+          <button className="btn small" onClick={() => copy(`SMS_API_URL=${base}/send`)}>Copy</button>
+          <button className="btn small primary" disabled={sending} onClick={test}>{sending ? "Sending…" : "Send test SMS"}</button>
+          <label className="row" style={{ gap: 6 }}>Port
+            <input className="field" style={{ width: 90 }} inputMode="numeric" value={port} onChange={(e) => setPort(e.target.value.replace(/\D/g, ""))}
+              onBlur={commitPort} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} aria-label="SMS catcher port" />
+          </label>
+        </div>
+        <p className="tip">Also works as a stand-in for <b>Twilio</b> (<code>{base}/2010-04-01/Accounts/AC.../Messages.json</code>) and <b>Vonage</b> (<code>{base}/sms/json</code>) when your code lets you change the API address.</p>
+      </div>
+      <div className="card" style={{ marginTop: 16 }}>
+        <div className="row wrap" style={{ marginBottom: 12 }}>
+          <h2 style={{ font: "700 17px var(--display)", margin: 0 }}>Inbox <span className="badge">{list.length}</span></h2>
+          <input className="field grow" aria-label="Search messages" placeholder="Search number or text" value={q} onChange={(e) => setQ(e.target.value)} />
+          {confirmClear ? (
+            <>
+              <button className="btn stop small" onClick={async () => { try { await invoke("sms_clear"); setConfirmClear(false); setOpen(null); load(); toast("Inbox cleared"); } catch (e) { toast(errText(e)); } }}>Yes, delete all</button>
+              <button className="btn small" onClick={() => setConfirmClear(false)}>Cancel</button>
+            </>
+          ) : <button className="btn stop small" disabled={!list.length} onClick={() => setConfirmClear(true)}>Delete all</button>}
+        </div>
+        {!list.length && <p className="empty pad">No messages yet. Click <b>Send test SMS</b>, or send one from your app.</p>}
+        {!!list.length && !shown.length && <p className="empty pad">No message matches the search.</p>}
+        <div className="smslist">
+          {shown.map((m) => {
+            const code = codeOf(m.body || "");
+            return (
+              <div key={m.id} className="sms">
+                <div className="smshead">
+                  <b>{m.to || "(no number)"}</b>
+                  {m.from && <small>from {m.from}</small>}
+                  <span className="badge">{m.api === "http" ? `${m.method} ${m.path}` : m.api}</span>
+                  <small className="smstime">{smsTime(m.time)}</small>
+                </div>
+                <div className="bubble">{m.body || <i>(empty message)</i>}</div>
+                <div className="row wrap smsact">
+                  {code && <button className="link" onClick={() => copy(code)}>Copy code {code}</button>}
+                  <button className="link" onClick={() => copy(m.body || "")}>Copy text</button>
+                  <button className="link" onClick={() => setOpen(open === m.id ? null : m.id)}>{open === m.id ? "Hide request" : "Show request"}</button>
+                  <button className="link" onClick={async () => { try { await invoke("sms_delete", { id: m.id }); load(); } catch (e) { toast(errText(e)); } }}>Delete</button>
+                  <small>{[...(m.body || "")].length} characters</small>
+                </div>
+                {open === m.id && <pre className="rawval">{m.fields.map(([k, v]) => `${k} = ${v}`).join("\n") || "(no fields)"}</pre>}
+              </div>
+            );
+          })}
         </div>
       </div>
     </>

@@ -26,6 +26,7 @@
 - Automatic `.test` virtual hosts, local HTTPS (mkcert), custom domain suffix
 - **Wildcard domains**: a built-in DNS server, so `anything.test` and `tenant.shop.test` work without editing the hosts file
 - **Mail**: Mailpit catches everything; PHP `mail()` and the Laravel `.env` settings are ready-made; "Send test email"
+- **SMS**: a built-in SMS catcher (like Mailpit, for text messages). Point your SMS gateway URL at `http://127.0.0.1:8026/send` and every message shows up in the SMS page instead of reaching a phone. Reads the usual field names from GET, form or JSON requests, and also answers like Twilio and Vonage
 - **Log viewer**: PHP errors, Nginx, and every project's `laravel.log`
 - **Background workers** per project: queue worker, scheduler, Vite dev server, any command
 - **Public share link** for a site (free Cloudflare quick tunnel)

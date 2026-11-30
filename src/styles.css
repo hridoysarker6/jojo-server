@@ -242,3 +242,15 @@ textarea.field { width: 100%; }
 .row p.grow { margin: 0; flex: 1 1 220px; }
 @media (max-width: 1000px) { .two, .two.even { grid-template-columns: minmax(0, 1fr); } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* SMS catcher */
+.smslist { display: grid; gap: 10px; }
+.sms { border: 1px solid var(--line); border-radius: 14px; padding: 12px; background: var(--panel2); min-width: 0; }
+.smshead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 8px; }
+.smshead b { font-family: var(--mono); }
+.smshead small { color: var(--mute); }
+.smshead .smstime { margin-left: auto; }
+.bubble { background: var(--panel); border: 1px solid var(--line); border-radius: 14px 14px 14px 4px; padding: 10px 12px; white-space: pre-wrap; word-break: break-word; max-width: 560px; }
+.smsact { margin-top: 8px; gap: 4px 14px; }
+.smsact small { color: var(--mute); margin-left: auto; }
+.sms pre.rawval { margin: 8px 0 0; }

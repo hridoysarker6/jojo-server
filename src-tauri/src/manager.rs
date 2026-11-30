@@ -358,6 +358,9 @@ pub struct Settings {
     /// seconds the web server waits for PHP to answer before it gives up (504 Gateway Timeout)
     #[serde(default)]
     pub web_timeout: Option<u32>,
+    /// Port of the SMS catcher (default 8026).
+    #[serde(default)]
+    pub sms_port: Option<u16>,
 }
 
 /// Default 300 s (5 minutes): long enough for imports and reports on a development machine.
@@ -1624,6 +1627,7 @@ pub struct Core {
     /// site name -> public URL, for sites that are shared on the internet right now
     pub(crate) shares: Arc<Mutex<HashMap<String, String>>>,
     pub(crate) dns: Arc<Mutex<Option<crate::dns::DnsHandle>>>,
+    pub(crate) sms: Arc<Mutex<Option<crate::sms::SmsHandle>>>,
 }
 
 #[derive(Serialize)]
@@ -1651,6 +1655,8 @@ pub struct Overview {
     pub smtp_port: u16,
     pub web_server: String,
     pub web_timeout: u32,
+    pub sms_port: u16,
+    pub sms_running: bool,
     pub composer: bool,
     pub composer_version: Option<String>,
     pub dbgate: bool,
@@ -1688,6 +1694,7 @@ impl Core {
             emit,
             shares: Arc::new(Mutex::new(HashMap::new())),
             dns: Arc::new(Mutex::new(None)),
+            sms: Arc::new(Mutex::new(None)),
         }
     }
 
@@ -1776,6 +1783,8 @@ impl Core {
             smtp_port: smtp_port_of(&s),
             web_server: active_web(&s),
             web_timeout: web_timeout_of(&s),
+            sms_port: crate::sms::port(),
+            sms_running: self.sms.lock().unwrap().is_some(),
             tld: tld_of(&s),
             general: s.general.clone(),
             php_conf: s.php_conf.clone(),

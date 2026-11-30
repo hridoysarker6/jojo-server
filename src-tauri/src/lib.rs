@@ -2,6 +2,7 @@ pub mod dns;
 pub mod manager;
 pub mod projects;
 pub mod redis;
+pub mod sms;
 pub mod tools;
 pub mod workers;
 
@@ -487,6 +488,35 @@ async fn set_php_conf(core: State<'_, Core>, conf: manager::PhpConf) -> Result<(
     .await
 }
 
+// ---- SMS catcher
+
+#[tauri::command]
+async fn sms_list() -> Result<Vec<sms::Sms>, String> {
+    blocking(|| Ok(sms::list())).await
+}
+
+#[tauri::command]
+async fn sms_delete(id: String) -> Result<(), String> {
+    blocking(move || sms::delete(&id)).await
+}
+
+#[tauri::command]
+async fn sms_clear() -> Result<(), String> {
+    blocking(sms::clear).await
+}
+
+#[tauri::command]
+async fn sms_test(core: State<'_, Core>) -> Result<(), String> {
+    let core = core.inner().clone();
+    blocking(move || core.sms_test()).await
+}
+
+#[tauri::command]
+async fn set_sms_port(core: State<'_, Core>, port: u16) -> Result<(), String> {
+    let core = core.inner().clone();
+    blocking(move || core.set_sms_port(port)).await
+}
+
 #[tauri::command]
 async fn set_web_timeout(core: State<'_, Core>, seconds: u32) -> Result<(), String> {
     let core = core.inner().clone();
@@ -665,6 +695,11 @@ pub fn run() {
             open_path,
             open_url,
             open_terminal,
+            sms_list,
+            sms_delete,
+            sms_clear,
+            sms_test,
+            set_sms_port,
         ])
         .setup(move |app| {
             let _ = cell.set(app.handle().clone());
@@ -683,6 +718,9 @@ pub fn run() {
                 std::thread::spawn(move || {
                     manager::reap_orphans(core.emit());
                     core.ensure_composer();
+                    if let Err(e) = core.sms_start() {
+                        manager::log(core.emit(), "sms", "err", e);
+                    }
                     if let Err(e) = core.dns_start_if_enabled() {
                         manager::log(core.emit(), "dns", "err", e);
                     }

@@ -1,12 +1,14 @@
-**JOJO Server 1.2.1** - a free local web server for Windows.
+**JOJO Server 1.3.0** - a free local web server for Windows.
 
 ## New in this version
-- New Request timeout setting (Settings → Web server) for slow pages and long PHP scripts.
-- Nginx upload limit now follows PHP post_max_size.
-- Small layout fixes in Sites, Mail and Workers pages.
+- **SMS catcher** - like Mailpit, but for text messages. Point your SMS gateway URL at `http://127.0.0.1:8026/send` and every SMS your app sends shows up on the new **SMS** page instead of reaching a real phone. Works with GET, form and JSON requests and the usual field names, and also answers like Twilio and Vonage. One-click "Copy code" for OTPs.
+- **Request timeout** setting (Settings → Web server) for slow pages and long PHP scripts.
+- The Nginx upload limit now follows PHP `post_max_size`.
+- Composer shows its version, and **Update** tells you when it is already the newest.
+- Small layout fixes in the Sites, Mail and Workers pages.
 
 ## How to install
-1. Download **JOJO-Server_1.2.1_x64-setup.exe** below and run it.
+1. Download **JOJO-Server_1.3.0_x64-setup.exe** below and run it.
 2. Windows may say "Unknown publisher" because the installer is not code-signed yet. Choose **More info**, then **Run anyway**.
 3. On the Dashboard click **Install recommended stack**, then **Start All**.
 
